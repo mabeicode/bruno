@@ -131,7 +131,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $version = "${{ steps.app-version.outputs.version }}"
-          $tag = "win-x64-$env:GITHUB_RUN_NUMBER"
+          $tag = "bruno-win-x64-$version-$env:GITHUB_RUN_NUMBER"
           $exe = Get-ChildItem packages/bruno-electron/out -Filter *.exe | Select-Object -First 1
           gh release create $tag $exe.FullName --prerelease --title "Bruno $version Windows x64 (build #$env:GITHUB_RUN_NUMBER)" --notes "Windows x64 NSIS installer, app version $version, produced by CI."
           Write-Host "::group::Release asset URL"
