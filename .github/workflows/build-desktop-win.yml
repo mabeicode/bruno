@@ -44,6 +44,7 @@ jobs:
         run: npm ci --legacy-peer-deps
 
       - name: Install win32 terminal prebuilds
+        if: steps.node-modules.outputs.cache-hit != 'true'
         shell: pwsh
         run: npm i --legacy-peer-deps --no-save --force @lydell/node-pty-win32-x64@1.1.0
 
