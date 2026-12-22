@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags: ['v*']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -92,10 +93,24 @@ jobs:
           }
           Get-ChildItem packages/bruno-electron/web -Recurse -Filter *.map | Remove-Item -Force
 
+      - name: Resolve app version from tag
+        id: app-version
+        shell: pwsh
+        run: |
+          $ref = "${{ github.ref }}"
+          if ($ref.StartsWith("refs/tags/")) {
+            $version = $ref.Substring("refs/tags/".Length).TrimStart('v')
+          } else {
+            $pkg = Get-Content packages/bruno-electron/package.json -Raw | ConvertFrom-Json
+            $version = $pkg.version
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Resolved app version: $version"
+
       - name: Package Windows x64 installer
         shell: pwsh
         working-directory: packages/bruno-electron
-        run: npx electron-builder --win nsis:x64 --x64 --publish never --config electron-builder-config.js
+        run: npx electron-builder --win nsis:x64 --x64 --publish never --config electron-builder-config.js -c.version=${{ steps.app-version.outputs.version }}
 
       - name: List built installers
         shell: pwsh
@@ -106,9 +121,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          $version = "${{ steps.app-version.outputs.version }}"
           $tag = "win-x64-$env:GITHUB_RUN_NUMBER"
           $exe = Get-ChildItem packages/bruno-electron/out -Filter *.exe | Select-Object -First 1
-          gh release create $tag $exe.FullName --prerelease --title "Bruno Windows x64 (build #$env:GITHUB_RUN_NUMBER)" --notes "Windows x64 NSIS installer produced by CI."
+          gh release create $tag $exe.FullName --prerelease --title "Bruno $version Windows x64 (build #$env:GITHUB_RUN_NUMBER)" --notes "Windows x64 NSIS installer, app version $version, produced by CI."
           Write-Host "::group::Release asset URL"
           gh release view $tag --json assets --jq '.assets[].browser_download_url'
           Write-Host "::endgroup::"
