@@ -1,0 +1,88 @@
+name: Build Desktop Client (Windows x64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-win-x64:
+    name: Package Bruno Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+          cache-dependency-path: ./package-lock.json
+
+      - name: Install dependencies
+        shell: pwsh
+        run: npm ci --legacy-peer-deps
+
+      - name: Install win32 terminal prebuilds
+        shell: pwsh
+        run: npm i --legacy-peer-deps --no-save --force @lydell/node-pty-win32-x64@1.1.0 @lydell/node-pty-win32-arm64@1.1.0
+
+      - name: Build shared libraries
+        shell: pwsh
+        run: |
+          npm run build:graphql-docs
+          npm run build:bruno-query
+          npm run build:bruno-common
+          npm run sandbox:bundle-libraries --workspace=packages/bruno-js
+          npm run build:bruno-converters
+          npm run build:bruno-requests
+          npm run build:schema-types
+          npm run build:bruno-filestore
+          npm run build:bruno-io
+          npm run build:bruno-sqlite
+          npm run generate:script-api-manifest
+
+      - name: Build React renderer
+        shell: pwsh
+        run: npm run build:web
+
+      - name: Stage renderer into Electron
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force packages/bruno-electron/out, packages/bruno-electron/web -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force packages/bruno-electron/web | Out-Null
+          Copy-Item -Recurse packages/bruno-app/dist/* packages/bruno-electron/web/
+          Get-ChildItem packages/bruno-electron/web -Filter *.html | ForEach-Object {
+            (Get-Content $_.FullName -Raw) -replace '/static', './static' | Set-Content $_.FullName
+          }
+          $cssDir = 'packages/bruno-electron/web/static/css'
+          if (Test-Path $cssDir) {
+            Get-ChildItem $cssDir -Filter *.css | ForEach-Object {
+              (Get-Content $_.FullName -Raw) -replace '/static/font', '../../static/font' | Set-Content $_.FullName
+            }
+          }
+          Get-ChildItem packages/bruno-electron/web -Recurse -Filter *.map | Remove-Item -Force
+
+      - name: Package Windows x64 installer
+        shell: pwsh
+        working-directory: packages/bruno-electron
+        run: npx electron-builder --win --x64 --config electron-builder-config.js
+
+      - name: List built installers
+        shell: pwsh
+        run: Get-ChildItem packages/bruno-electron/out -Filter *.exe | Select-Object Name, Length
+
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: bruno-windows-x64
+          path: packages/bruno-electron/out/*.exe
+          retention-days: 30
