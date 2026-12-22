@@ -27,13 +27,33 @@ jobs:
           cache: npm
           cache-dependency-path: ./package-lock.json
 
+      - name: Cache node_modules
+        id: node-modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            node-modules-${{ runner.os }}-
+
       - name: Install dependencies
+        if: steps.node-modules.outputs.cache-hit != 'true'
         shell: pwsh
         run: npm ci --legacy-peer-deps
 
       - name: Install win32 terminal prebuilds
         shell: pwsh
-        run: npm i --legacy-peer-deps --no-save --force @lydell/node-pty-win32-x64@1.1.0 @lydell/node-pty-win32-arm64@1.1.0
+        run: npm i --legacy-peer-deps --no-save --force @lydell/node-pty-win32-x64@1.1.0
+
+      - name: Cache Electron and electron-builder downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:\Users\runneradmin\AppData\Local\electron\Cache
+            C:\Users\runneradmin\AppData\Local\electron-builder\Cache
+          key: electron-win-43.8.4-builder26.18.0
 
       - name: Build shared libraries
         shell: pwsh
