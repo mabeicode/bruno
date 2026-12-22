@@ -74,7 +74,7 @@ jobs:
       - name: Package Windows x64 installer
         shell: pwsh
         working-directory: packages/bruno-electron
-        run: npx electron-builder --win --x64 --config electron-builder-config.js
+        run: npx electron-builder --win nsis:x64 --x64 --publish never --config electron-builder-config.js
 
       - name: List built installers
         shell: pwsh
