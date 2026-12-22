@@ -71,7 +71,6 @@ jobs:
           npm run build:bruno-io
           npm run build:bruno-sqlite
           npm run generate:script-api-manifest
-
       - name: Build React renderer
         shell: pwsh
         run: npm run build:web
@@ -107,10 +106,20 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
           Write-Host "Resolved app version: $version"
 
+      - name: Set app version in electron package.json
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.app-version.outputs.version }}
+        run: |
+          $pkgPath = 'packages/bruno-electron/package.json'
+          $pkg = Get-Content $pkgPath -Raw | ConvertFrom-Json
+          $pkg.version = $env:APP_VERSION
+          $pkg | ConvertTo-Json -Depth 20 | Set-Content $pkgPath -Encoding utf8
+          Write-Host "package.json version set to $env:APP_VERSION"
       - name: Package Windows x64 installer
         shell: pwsh
         working-directory: packages/bruno-electron
-        run: npx electron-builder --win nsis:x64 --x64 --publish never --config electron-builder-config.js -c.version=${{ steps.app-version.outputs.version }}
+        run: npx electron-builder --win nsis:x64 --x64 --publish never --config electron-builder-config.js
 
       - name: List built installers
         shell: pwsh
