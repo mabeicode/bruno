@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -79,6 +79,18 @@ jobs:
       - name: List built installers
         shell: pwsh
         run: Get-ChildItem packages/bruno-electron/out -Filter *.exe | Select-Object Name, Length
+
+      - name: Publish installer to public Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "win-x64-$env:GITHUB_RUN_NUMBER"
+          $exe = Get-ChildItem packages/bruno-electron/out -Filter *.exe | Select-Object -First 1
+          gh release create $tag $exe.FullName --prerelease --title "Bruno Windows x64 (build #$env:GITHUB_RUN_NUMBER)" --notes "Windows x64 NSIS installer produced by CI."
+          Write-Host "::group::Release asset URL"
+          gh release view $tag --json assets --jq '.assets[].browser_download_url'
+          Write-Host "::endgroup::"
 
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v6
