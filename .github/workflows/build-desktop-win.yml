@@ -2,9 +2,6 @@ name: Build Desktop Client (Windows x64)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    tags: ['v*']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,7 +13,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -71,6 +68,7 @@ jobs:
           npm run build:bruno-io
           npm run build:bruno-sqlite
           npm run generate:script-api-manifest
+
       - name: Build React renderer
         shell: pwsh
         run: npm run build:web
@@ -92,30 +90,6 @@ jobs:
           }
           Get-ChildItem packages/bruno-electron/web -Recurse -Filter *.map | Remove-Item -Force
 
-      - name: Resolve app version from tag
-        id: app-version
-        shell: pwsh
-        run: |
-          $ref = "${{ github.ref }}"
-          if ($ref.StartsWith("refs/tags/")) {
-            $version = $ref.Substring("refs/tags/".Length).TrimStart('v')
-          } else {
-            $pkg = Get-Content packages/bruno-electron/package.json -Raw | ConvertFrom-Json
-            $version = $pkg.version
-          }
-          "version=$version" >> $env:GITHUB_OUTPUT
-          Write-Host "Resolved app version: $version"
-
-      - name: Set app version in electron package.json
-        shell: pwsh
-        env:
-          APP_VERSION: ${{ steps.app-version.outputs.version }}
-        run: |
-          $pkgPath = 'packages/bruno-electron/package.json'
-          $pkg = Get-Content $pkgPath -Raw | ConvertFrom-Json
-          $pkg.version = $env:APP_VERSION
-          $pkg | ConvertTo-Json -Depth 20 | Set-Content $pkgPath -Encoding utf8
-          Write-Host "package.json version set to $env:APP_VERSION"
       - name: Package Windows x64 installer
         shell: pwsh
         working-directory: packages/bruno-electron
@@ -124,19 +98,6 @@ jobs:
       - name: List built installers
         shell: pwsh
         run: Get-ChildItem packages/bruno-electron/out -Filter *.exe | Select-Object Name, Length
-
-      - name: Publish installer to public Release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $version = "${{ steps.app-version.outputs.version }}"
-          $tag = "bruno-win-x64-$version-$env:GITHUB_RUN_NUMBER"
-          $exe = Get-ChildItem packages/bruno-electron/out -Filter *.exe | Select-Object -First 1
-          gh release create $tag $exe.FullName --prerelease --title "Bruno $version Windows x64 (build #$env:GITHUB_RUN_NUMBER)" --notes "Windows x64 NSIS installer, app version $version, produced by CI."
-          Write-Host "::group::Release asset URL"
-          gh release view $tag --json assets --jq '.assets[].browser_download_url'
-          Write-Host "::endgroup::"
 
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v6
